@@ -1,348 +1,820 @@
 / =====================================================================
-/  SNAKE EN MARIE  -  BOSQUEJO (version 0.2)
+/  SNAKE EN MARIE  -  VERSION FINAL
 /  Organizacion de Computadores
+/  Grupo: Daniel Salazar, Martin Naranjo, Diogo Coral
 / ---------------------------------------------------------------------
-/  Que hace esta version:
-/    - Pinta el tablero de 16x16 con el color de fondo.
-/    - Pinta la cabeza de la serpiente y un punto (comida).
-/    - Muestra el puntaje inicial (0) con OUTPUT.
-/    - En cada turno lee una tecla con INPUT (W, A, S o D) y mueve
-/      la cabeza una celda. Si la tecla no es valida, vuelve a pedir.
-/    - Si la cabeza intenta salir del tablero, la partida termina.
-/    - Si la cabeza llega al punto, el puntaje sube en 1 y aparece
-/      un punto nuevo en otra celda libre ("aleatoria", ver seccion 6.6).
+/  COMO JUGAR EN MARIE.js
+/    1. Abrir el panel Inputs y poner el formato en "Unicode (UTF-16BE)".
+/       Asi cada letra llega al AC como su codigo ASCII.
+/    2. Abrir el panel Display para ver el tablero.
+/    3. Assemble y Run.
+/    4. En cada turno escribir una tecla en minuscula:
+/          w = arriba    a = izquierda    s = abajo    d = derecha
+/       Cualquier otra tecla se ignora y se vuelve a pedir.
+/       (Se pueden escribir varias seguidas, por ejemplo "dddd":
+/        cada letra es un INPUT.)
 /
-/  Todavia NO hace (ver AVANCE.md):
-/    - Cuerpo de la serpiente (por ahora solo existe la cabeza).
-/    - Crecimiento, choque con el cuerpo y rechazo del giro de 180 grados.
+/  CONVENCION DE COLORES (RGB 5-5-5 del display de MARIE.js)
+/    Blanco 7FFF = celda libre (fondo)
+/    Negro  0000 = pared (el borde del tablero)
+/    Verde  03E0 = serpiente (cabeza y cuerpo)
+/    Rojo   7C00 = comida
 /
-/  Como usarlo en MARIE.js:
-/    1. Abrir el display (Display) y poner el Input en modo UNICODE
-/       (asi cada letra llega como su codigo ASCII). Output en DECIMAL.
-/    2. Assemble y Run.
-/    3. Escribir W, A, S o D en cada turno (mayuscula o minuscula).
+/  TABLERO
+/    El display usa la memoria 0F00 - 0FFF (16 x 16 celdas).
+/    La celda (fila, columna) esta en  0F00 + 16*fila + columna.
+/    La fila 0, la fila 15, la columna 0 y la columna 15 son pared,
+/    asi que la serpiente juega en las 14 x 14 celdas de adentro.
+/    Inicio: la serpiente mide 1 celda y esta en 0F77 (fila 7, columna 7).
+/    No tiene direccion inicial: el primer movimiento puede ser cualquiera.
 /
-/  Teclas:   W = arriba      S = abajo
-/            A = izquierda   D = derecha
-/  Codigos ASCII:  W = 87  A = 65  S = 83  D = 68
-/                  w = 119 a = 97  s = 115 d = 100  (minuscula = mayuscula + 32)
+/  SALIDAS CON OUTPUT
+/    Al empezar           -> 0 (puntaje inicial)
+/    Cada vez que come    -> el nuevo puntaje
+/    Al terminar          -> un codigo de fin y luego el puntaje final
+/                            9999 = choco (con la pared o con su cuerpo)
+/                            8888 = tablero completo (no queda celda libre)
 /
-/  El display de MARIE.js lee la memoria 0xF00 - 0xFFF:
-/  la celda (fila, columna) esta en la direccion  F00 + 16*fila + columna
-/  fila 0 es la de arriba y columna 0 es la de la izquierda.
+/  IDEA PRINCIPAL
+/    El mismo display sirve como mapa del juego: antes de mover se mira
+/    el color de la celda a la que va la cabeza (pared, comida, cuerpo
+/    o libre) y con eso se decide que pasa.
 / =====================================================================
 
 
 / =====================================================================
-/  1. INICIO DEL PROGRAMA
-/  Aqui se prepara el tablero antes del primer turno.
-/ =====================================================================
-Inicio,     JnS     LimpiarTablero      / pinta las 256 celdas con el color de fondo
-            JnS     DibujarComida       / pinta el punto (comida)
-            JnS     DibujarCabeza       / pinta la cabeza en su posicion inicial
-            Load    Puntaje             / muestra el puntaje inicial (0)
-            Output
-
-
-/ =====================================================================
-/  2. TURNO: LEER Y VALIDAR LA TECLA
-/  Aqui se pide la tecla al jugador (Input en modo UNICODE).
-/  Solo se aceptan W, A, S o D. Cualquier otra tecla se ignora
-/  y se vuelve a pedir, SIN mover la serpiente.
-/ =====================================================================
-Turno,      Input                       / AC <- codigo ASCII de la tecla
-            Store   Entrada
-            JnS     AvanzarAzar         / cada tecla cambia el numero "al azar"
-
-/ ---------- 2.1 ESTO PASA LAS MINUSCULAS A MAYUSCULAS ----------
-/ En ASCII la minuscula es la mayuscula + 32 (a = 97, A = 65).
-/ Si Entrada >= 97 es minuscula y se le resta 32.
-            Load    Entrada
-            Subt    MinusculaA          / Entrada - 97
-            Skipcond 000                / si es negativo ya es mayuscula: no cambiar
-            Jump    AMayuscula
-            Jump    CompararTecla
-AMayuscula, Load    Entrada             / Entrada = Entrada - 32
-            Subt    TreintaYDos
-            Store   Entrada
-
-/ ---------- 2.2 ESTO DECIDE QUE TECLA ES ----------
-CompararTecla, Load Entrada             / es W?  (Entrada - 87 == 0)
-            Subt    TeclaW
-            Skipcond 400
-            Jump    NoEsW
-            Jump    MoverArriba
-
-NoEsW,      Load    Entrada             / es S?
-            Subt    TeclaS
-            Skipcond 400
-            Jump    NoEsS
-            Jump    MoverAbajo
-
-NoEsS,      Load    Entrada             / es A?
-            Subt    TeclaA
-            Skipcond 400
-            Jump    NoEsA
-            Jump    MoverIzquierda
-
-NoEsA,      Load    Entrada             / es D?
-            Subt    TeclaD
-            Skipcond 400
-            Jump    Turno               / no es ninguna: tecla invalida, pedir otra
-            Jump    MoverDerecha
-
-
-/ =====================================================================
-/  3. MOVIMIENTOS
-/  Cada bloque revisa primero la pared. Si hay pared, se termina
-/  la partida. Si no, borra la cabeza, cambia la fila o la columna
-/  y vuelve a pintar la cabeza en la nueva celda.
+/  1. PINTAR EL FONDO BLANCO
+/  Se pintan de blanco las 14 x 14 celdas de adentro del tablero.
+/  Se carga el color una sola vez y se guarda en cada direccion.
 / =====================================================================
 
-/ ---------- 3.1 ESTO MUEVE HACIA ARRIBA (fila - 1) ----------
-MoverArriba,    Load    Fila            / si Fila == 0 ya esta en el borde de arriba
-                Skipcond 400
-                Jump    SiArriba
-                Jump    ChocoPared
-SiArriba,       Load    Uno             / la direccion actual pasa a ser 1
-                Store   Direccion
-                JnS     BorrarCabeza
-                Load    Fila            / Fila = Fila - 1
-                Subt    Uno
-                Store   Fila
-                Jump    DespuesDeMover
+Load Blanco
 
-/ ---------- 3.2 ESTO MUEVE HACIA ABAJO (fila + 1) ----------
-MoverAbajo,     Load    Fila            / si Fila == 15 ya esta en el borde de abajo
-                Subt    Quince
-                Skipcond 400
-                Jump    SiAbajo
-                Jump    ChocoPared
-SiAbajo,        Load    Dos             / la direccion actual pasa a ser 2
-                Store   Direccion
-                JnS     BorrarCabeza
-                Load    Fila            / Fila = Fila + 1
-                Add     Uno
-                Store   Fila
-                Jump    DespuesDeMover
+/ Fila 1
+Store 0F11
+Store 0F12
+Store 0F13
+Store 0F14
+Store 0F15
+Store 0F16
+Store 0F17
+Store 0F18
+Store 0F19
+Store 0F1A
+Store 0F1B
+Store 0F1C
+Store 0F1D
+Store 0F1E
 
-/ ---------- 3.3 ESTO MUEVE HACIA LA IZQUIERDA (columna - 1) ----------
-MoverIzquierda, Load    Col             / si Col == 0 ya esta en el borde izquierdo
-                Skipcond 400
-                Jump    SiIzquierda
-                Jump    ChocoPared
-SiIzquierda,    Load    Tres            / la direccion actual pasa a ser 3
-                Store   Direccion
-                JnS     BorrarCabeza
-                Load    Col             / Col = Col - 1
-                Subt    Uno
-                Store   Col
-                Jump    DespuesDeMover
+/ Fila 2
+Store 0F21
+Store 0F22
+Store 0F23
+Store 0F24
+Store 0F25
+Store 0F26
+Store 0F27
+Store 0F28
+Store 0F29
+Store 0F2A
+Store 0F2B
+Store 0F2C
+Store 0F2D
+Store 0F2E
 
-/ ---------- 3.4 ESTO MUEVE HACIA LA DERECHA (columna + 1) ----------
-MoverDerecha,   Load    Col             / si Col == 15 ya esta en el borde derecho
-                Subt    Quince
-                Skipcond 400
-                Jump    SiDerecha
-                Jump    ChocoPared
-SiDerecha,      Load    Cuatro          / la direccion actual pasa a ser 4
-                Store   Direccion
-                JnS     BorrarCabeza
-                Load    Col             / Col = Col + 1
-                Add     Uno
-                Store   Col
-                Jump    DespuesDeMover
+/ Fila 3
+Store 0F31
+Store 0F32
+Store 0F33
+Store 0F34
+Store 0F35
+Store 0F36
+Store 0F37
+Store 0F38
+Store 0F39
+Store 0F3A
+Store 0F3B
+Store 0F3C
+Store 0F3D
+Store 0F3E
 
+/ Fila 4
+Store 0F41
+Store 0F42
+Store 0F43
+Store 0F44
+Store 0F45
+Store 0F46
+Store 0F47
+Store 0F48
+Store 0F49
+Store 0F4A
+Store 0F4B
+Store 0F4C
+Store 0F4D
+Store 0F4E
 
-/ =====================================================================
-/  4. DESPUES DE MOVER
-/  Aqui se pinta la cabeza en su nueva celda y se revisa si cayo
-/  sobre el punto. La cabeza se pinta PRIMERO para que el punto
-/  nuevo nunca pueda aparecer encima de ella.
-/ =====================================================================
-DespuesDeMover, JnS     DibujarCabeza       / pinta la cabeza (y deja Dir = su celda)
-                Load    Dir
-                Subt    ComidaDir           / cabeza == comida ?
-                Skipcond 400
-                Jump    Turno               / no: siguiente turno
+/ Fila 5
+Store 0F51
+Store 0F52
+Store 0F53
+Store 0F54
+Store 0F55
+Store 0F56
+Store 0F57
+Store 0F58
+Store 0F59
+Store 0F5A
+Store 0F5B
+Store 0F5C
+Store 0F5D
+Store 0F5E
 
-/ ---------- ESTO PASA CUANDO LA CABEZA COME EL PUNTO ----------
-                Load    Puntaje             / Puntaje = Puntaje + 1
-                Add     Uno
-                Store   Puntaje
-                Output                      / mostrar el nuevo puntaje
-                JnS     NuevaComida         / poner un punto nuevo en otra celda
-                / PENDIENTE: crecer una celda
-                Jump    Turno               / siguiente turno
+/ Fila 6
+Store 0F61
+Store 0F62
+Store 0F63
+Store 0F64
+Store 0F65
+Store 0F66
+Store 0F67
+Store 0F68
+Store 0F69
+Store 0F6A
+Store 0F6B
+Store 0F6C
+Store 0F6D
+Store 0F6E
 
+/ Fila 7
+Store 0F71
+Store 0F72
+Store 0F73
+Store 0F74
+Store 0F75
+Store 0F76
+Store 0F77
+Store 0F78
+Store 0F79
+Store 0F7A
+Store 0F7B
+Store 0F7C
+Store 0F7D
+Store 0F7E
 
-/ =====================================================================
-/  5. FIN DE LA PARTIDA
-/  Aqui llega el programa cuando la cabeza choca con una pared.
-/  Se guarda el estado, se imprime el codigo de fin (9999) y despues
-/  el puntaje final. Luego el programa se detiene.
-/ =====================================================================
-ChocoPared,     Load    Uno                 / Estado = 1 (perdio por pared)
-                Store   Estado
-                Load    CodigoFin           / 9999 = "la partida termino"
-                Output
-                Load    Puntaje             / puntaje final
-                Output
-                Halt
+/ Fila 8
+Store 0F81
+Store 0F82
+Store 0F83
+Store 0F84
+Store 0F85
+Store 0F86
+Store 0F87
+Store 0F88
+Store 0F89
+Store 0F8A
+Store 0F8B
+Store 0F8C
+Store 0F8D
+Store 0F8E
 
+/ Fila 9
+Store 0F91
+Store 0F92
+Store 0F93
+Store 0F94
+Store 0F95
+Store 0F96
+Store 0F97
+Store 0F98
+Store 0F99
+Store 0F9A
+Store 0F9B
+Store 0F9C
+Store 0F9D
+Store 0F9E
 
-/ =====================================================================
-/  6. SUBRUTINAS
-/  Se llaman con  JnS Nombre  y regresan con  JumpI Nombre.
-/  (JnS guarda la direccion de regreso en la primera palabra
-/   de la subrutina.)
-/ =====================================================================
+/ Fila 10
+Store 0FA1
+Store 0FA2
+Store 0FA3
+Store 0FA4
+Store 0FA5
+Store 0FA6
+Store 0FA7
+Store 0FA8
+Store 0FA9
+Store 0FAA
+Store 0FAB
+Store 0FAC
+Store 0FAD
+Store 0FAE
 
-/ ---------- 6.1 CALCULAR DIRECCION DE UNA CELDA ----------
-/ Entrada: Fila y Col.   Salida: Dir = F00 + 16*Fila + Col
-/ Como MARIE no multiplica, se suma 16 tantas veces como indica Fila.
-CalcularDireccion,  HEX     0
-                    Load    PrimerPixel     / Dir = F00
-                    Store   Dir
-                    Load    Fila            / Contador = Fila
-                    Store   Contador
-SumarFila,          Load    Contador        / mientras Contador > 0
-                    Skipcond 800
-                    Jump    SumarColumna
-                    Load    Dir             /   Dir = Dir + 16
-                    Add     Dieciseis
-                    Store   Dir
-                    Load    Contador        /   Contador = Contador - 1
-                    Subt    Uno
-                    Store   Contador
-                    Jump    SumarFila
-SumarColumna,       Load    Dir             / Dir = Dir + Col
-                    Add     Col
-                    Store   Dir
-                    JumpI   CalcularDireccion
+/ Fila 11
+Store 0FB1
+Store 0FB2
+Store 0FB3
+Store 0FB4
+Store 0FB5
+Store 0FB6
+Store 0FB7
+Store 0FB8
+Store 0FB9
+Store 0FBA
+Store 0FBB
+Store 0FBC
+Store 0FBD
+Store 0FBE
 
-/ ---------- 6.2 DIBUJAR LA CABEZA (color de la serpiente) ----------
-DibujarCabeza,      HEX     0
-                    JnS     CalcularDireccion
-                    Load    ColorSerpiente
-                    StoreI  Dir             / M[Dir] <- color de la serpiente
-                    JumpI   DibujarCabeza
+/ Fila 12
+Store 0FC1
+Store 0FC2
+Store 0FC3
+Store 0FC4
+Store 0FC5
+Store 0FC6
+Store 0FC7
+Store 0FC8
+Store 0FC9
+Store 0FCA
+Store 0FCB
+Store 0FCC
+Store 0FCD
+Store 0FCE
 
-/ ---------- 6.3 BORRAR LA CABEZA (vuelve al color de fondo) ----------
-BorrarCabeza,       HEX     0
-                    JnS     CalcularDireccion
-                    Load    ColorFondo
-                    StoreI  Dir             / M[Dir] <- color de fondo
-                    JumpI   BorrarCabeza
+/ Fila 13
+Store 0FD1
+Store 0FD2
+Store 0FD3
+Store 0FD4
+Store 0FD5
+Store 0FD6
+Store 0FD7
+Store 0FD8
+Store 0FD9
+Store 0FDA
+Store 0FDB
+Store 0FDC
+Store 0FDD
+Store 0FDE
 
-/ ---------- 6.4 DIBUJAR LA COMIDA (color del punto) ----------
-DibujarComida,      HEX     0
-                    Load    ColorComida
-                    StoreI  ComidaDir       / M[ComidaDir] <- color de la comida
-                    JumpI   DibujarComida
-
-/ ---------- 6.5 LIMPIAR EL TABLERO (las 256 celdas en color de fondo) ----------
-LimpiarTablero,     HEX     0
-                    Load    PrimerPixel     / Ptr = F00
-                    Store   Ptr
-                    Load    TotalCeldas     / Contador = 256
-                    Store   Contador
-LimpiarCelda,       Load    ColorFondo
-                    StoreI  Ptr             / M[Ptr] <- color de fondo
-                    Load    Ptr             / Ptr = Ptr + 1
-                    Add     Uno
-                    Store   Ptr
-                    Load    Contador        / Contador = Contador - 1
-                    Subt    Uno
-                    Store   Contador
-                    Skipcond 400            / si llego a 0 ya se pintaron todas
-                    Jump    LimpiarCelda
-                    JumpI   LimpiarTablero
-
-/ ---------- 6.6 NUEVA COMIDA (el punto aparece en otra celda) ----------
-/ MARIE no tiene numeros aleatorios. Usamos la variable Azar (0..255),
-/ que cambia con cada tecla que se escribe (ver AvanzarAzar). Como
-/ depende de cuantas teclas se escribieron, el lugar parece al azar.
-/ La celda candidata es  F00 + Azar. Si esa celda NO esta en negro
-/ (ahi esta la serpiente), se avanza Azar y se prueba otra vez.
-NuevaComida,        HEX     0
-ProbarCelda,        Load    PrimerPixel     / ComidaDir = F00 + Azar
-                    Add     Azar
-                    Store   ComidaDir
-                    LoadI   ComidaDir       / AC <- color que hay en esa celda
-                    Subt    ColorFondo      / esta libre? (color == fondo)
-                    Skipcond 400
-                    Jump    CeldaOcupada
-                    JnS     DibujarComida   / libre: pintar el punto ahi
-                    JumpI   NuevaComida
-CeldaOcupada,       JnS     AvanzarAzar     / ocupada: probar otra celda
-                    Jump    ProbarCelda
-
-/ ---------- 6.7 AVANZAR AZAR ----------
-/ Azar = (Azar + PasoAzar) y si pasa de 255 se le resta 256,
-/ asi siempre queda entre 0 y 255 (una de las 256 celdas).
-AvanzarAzar,        HEX     0
-                    Load    Azar            / Azar = Azar + PasoAzar
-                    Add     PasoAzar
-                    Store   Azar
-                    Subt    TotalCeldas     / AC = Azar - 256
-                    Skipcond 000            / si es negativo, Azar ya esta bien
-                    Store   Azar            / si no, Azar = Azar - 256
-                    JumpI   AvanzarAzar
+/ Fila 14
+Store 0FE1
+Store 0FE2
+Store 0FE3
+Store 0FE4
+Store 0FE5
+Store 0FE6
+Store 0FE7
+Store 0FE8
+Store 0FE9
+Store 0FEA
+Store 0FEB
+Store 0FEC
+Store 0FED
+Store 0FEE
 
 
 / =====================================================================
-/  7. AQUI ESTAN LAS VARIABLES DEL JUEGO
+/  2. PINTAR LAS PAREDES NEGRAS
+/  El borde del tablero queda negro. Asi detectar un choque con la
+/  pared es solo revisar si la celda nueva es negra.
 / =====================================================================
-Fila,           DEC 8       / fila de la cabeza (0..15). Inicia en la fila 8
-Col,            DEC 4       / columna de la cabeza (0..15). Inicia en la columna 4
-Direccion,      DEC 4       / direccion actual: 1 arriba (W), 2 abajo (S),
-                            / 3 izquierda (A), 4 derecha (D)
-                            / la serpiente empieza mirando a la DERECHA
-Puntaje,        DEC 0       / puntaje del jugador
-Estado,         DEC 0       / 0 = jugando, 1 = choco con pared
-                            / (despues: 2 = choco con su cuerpo, 3 = tablero lleno)
-ComidaDir,      HEX F8A     / celda del punto. El primero esta en fila 8, columna 10
-                            / (F00 + 128 + 10). Los siguientes los pone NuevaComida
-Azar,           DEC 0       / numero "al azar" (0..255) para el siguiente punto
-Entrada,        DEC 0       / codigo ASCII de la ultima tecla leida con INPUT
+
+Load Negro
+
+/ Pared superior (fila 0)
+Store 0F00
+Store 0F01
+Store 0F02
+Store 0F03
+Store 0F04
+Store 0F05
+Store 0F06
+Store 0F07
+Store 0F08
+Store 0F09
+Store 0F0A
+Store 0F0B
+Store 0F0C
+Store 0F0D
+Store 0F0E
+Store 0F0F
+
+/ Pared inferior (fila 15)
+Store 0FF0
+Store 0FF1
+Store 0FF2
+Store 0FF3
+Store 0FF4
+Store 0FF5
+Store 0FF6
+Store 0FF7
+Store 0FF8
+Store 0FF9
+Store 0FFA
+Store 0FFB
+Store 0FFC
+Store 0FFD
+Store 0FFE
+Store 0FFF
+
+/ Pared izquierda (columna 0)
+Store 0F10
+Store 0F20
+Store 0F30
+Store 0F40
+Store 0F50
+Store 0F60
+Store 0F70
+Store 0F80
+Store 0F90
+Store 0FA0
+Store 0FB0
+Store 0FC0
+Store 0FD0
+Store 0FE0
+
+/ Pared derecha (columna 15)
+Store 0F1F
+Store 0F2F
+Store 0F3F
+Store 0F4F
+Store 0F5F
+Store 0F6F
+Store 0F7F
+Store 0F8F
+Store 0F9F
+Store 0FAF
+Store 0FBF
+Store 0FCF
+Store 0FDF
+Store 0FEF
 
 
 / =====================================================================
-/  8. ESTOS SON LOS COLORES
-/  Cada celda del display guarda un color en formato RGB 5-5-5:
-/  bits 14-10 = rojo, bits 9-5 = verde, bits 4-0 = azul.
+/  3. INICIALIZAR LA SERPIENTE
+/  Se pinta la cabeza en su posicion inicial y se guarda esa posicion
+/  como el primer (y unico) segmento del arreglo Cuerpo.
 / =====================================================================
-ColorFondo,     HEX 0000    / negro  -> fondo del tablero
-ColorSerpiente, HEX 03E0    / verde  -> serpiente
-ColorComida,    HEX 7C00    / rojo   -> punto (comida)
+
+Load Verde
+StoreI Posicion         / M[0F77] <- verde: se pinta la cabeza
+
+Load Posicion
+StoreI Cuerpo           / Cuerpo[0] <- 0F77: primer segmento
 
 
 / =====================================================================
-/  9. VARIABLES DE APOYO (auxiliares)
+/  4. PRIMERA COMIDA Y PUNTAJE INICIAL
 / =====================================================================
-Dir,            HEX 0       / direccion de memoria calculada por CalcularDireccion
-Ptr,            HEX 0       / puntero que recorre el display al limpiarlo
-Contador,       DEC 0       / contador para los bucles
+
+JnS NuevaComida         / pone el primer punto en una celda libre
+
+Load Score              / muestra el puntaje inicial (0)
+Output
 
 
 / =====================================================================
-/  10. CONSTANTES
+/  5. BUCLE PRINCIPAL: LEER LA TECLA
+/  Cada vuelta del bucle es un turno. Se lee una tecla y, ademas,
+/  se avanza el numero pseudoaleatorio (asi cada tecla cambia
+/  el lugar donde va a salir la siguiente comida).
 / =====================================================================
-Uno,            DEC 1
-Dos,            DEC 2
-Tres,           DEC 3
-Cuatro,         DEC 4
-Quince,         DEC 15      / ultima fila / ultima columna
-Dieciseis,      DEC 16      / celdas por fila
-TotalCeldas,    DEC 256     / 16 x 16
-PrimerPixel,    HEX F00     / primera celda del display (fila 0, columna 0)
-PasoAzar,       DEC 37      / cuanto avanza Azar con cada tecla (impar, para
-                            / que recorra las 256 celdas antes de repetirse)
-TeclaW,         DEC 87      / 'W' en ASCII -> arriba
-TeclaA,         DEC 65      / 'A' en ASCII -> izquierda
-TeclaS,         DEC 83      / 'S' en ASCII -> abajo
-TeclaD,         DEC 68      / 'D' en ASCII -> derecha
-MinusculaA,     DEC 97      / 'a' en ASCII: desde aqui son minusculas
-TreintaYDos,    DEC 32      / distancia entre minuscula y mayuscula
-CodigoFin,      DEC 9999    / numero que se imprime cuando termina la partida
+
+Loop, Input             / AC <- codigo ASCII de la tecla
+Store Tecla
+
+JnS AvanzarAzar         / actualizar el numero pseudoaleatorio
+
+
+/ =====================================================================
+/  6. CONTROL DE MOVIMIENTO: QUE TECLA ES
+/  Se le resta a la tecla el codigo de w, a, s y d. Si la resta da 0
+/  es esa tecla. Si no es ninguna, se vuelve a Loop SIN mover nada
+/  (asi se rechazan las entradas invalidas).
+/ =====================================================================
+
+Load Tecla              / es w?
+Subt W
+Skipcond 400
+Jump RevisarA
+Jump Arriba
+
+RevisarA, Load Tecla    / es a?
+Subt A
+Skipcond 400
+Jump RevisarS
+Jump Izquierda
+
+RevisarS, Load Tecla    / es s?
+Subt S
+Skipcond 400
+Jump RevisarD
+Jump Abajo
+
+RevisarD, Load Tecla    / es d?
+Subt D
+Skipcond 400
+Jump Loop               / ninguna: tecla invalida, pedir otra
+Jump Derecha
+
+
+/ =====================================================================
+/  7. ASIGNAR LA DIRECCION (Y RECHAZAR EL GIRO DE 180 GRADOS)
+/  Direccion guarda cuanto cambia la posicion en cada paso:
+/      arriba = -16   abajo = +16   izquierda = -1   derecha = +1
+/  Antes de cambiarla se revisa si la tecla pide ir justo al reves de
+/  como se viene moviendo. Ese giro de 180 grados solo se rechaza si la
+/  serpiente mide mas de 1 celda (si mide 1 no tiene cuerpo con el que
+/  chocar). Si se rechaza, se vuelve a Loop sin avanzar.
+/ =====================================================================
+
+/ ---------- 7.1 ARRIBA (w): el contrario es venir bajando (+16) ----------
+Arriba, Load Direccion
+Subt Mas16              / venia bajando?
+Skipcond 400
+Jump PermitirArriba     / no: se puede ir arriba
+Load Longitud           / si: revisar el largo
+Subt UNO
+Skipcond 400            / si Longitud = 1 se permite
+Jump Loop               / Longitud > 1: giro de 180, pedir otra tecla
+
+PermitirArriba, Load Menos16
+Store Direccion         / Direccion = -16
+Jump Mover
+
+/ ---------- 7.2 IZQUIERDA (a): el contrario es venir a la derecha (+1) ----------
+Izquierda, Load Direccion
+Subt UNO                / venia a la derecha?
+Skipcond 400
+Jump PermitirIzquierda
+Load Longitud
+Subt UNO
+Skipcond 400
+Jump Loop               / giro de 180 con cuerpo: rechazado
+
+PermitirIzquierda, Load Menos1
+Store Direccion         / Direccion = -1
+Jump Mover
+
+/ ---------- 7.3 ABAJO (s): el contrario es venir subiendo (-16) ----------
+Abajo, Load Direccion
+Subt Menos16            / venia subiendo?
+Skipcond 400
+Jump PermitirAbajo
+Load Longitud
+Subt UNO
+Skipcond 400
+Jump Loop               / giro de 180 con cuerpo: rechazado
+
+PermitirAbajo, Load Mas16
+Store Direccion         / Direccion = +16
+Jump Mover
+
+/ ---------- 7.4 DERECHA (d): el contrario es venir a la izquierda (-1) ----------
+Derecha, Load Direccion
+Subt Menos1             / venia a la izquierda?
+Skipcond 400
+Jump PermitirDerecha
+Load Longitud
+Subt UNO
+Skipcond 400
+Jump Loop               / giro de 180 con cuerpo: rechazado
+
+PermitirDerecha, Load UNO
+Store Direccion         / Direccion = +1
+Jump Mover
+
+
+/ =====================================================================
+/  8. CALCULAR LA NUEVA POSICION DE LA CABEZA
+/  Como Posicion es una direccion del display, moverse es solo sumar:
+/  Posicion = Posicion + Direccion  (por ejemplo +1 = una celda a la
+/  derecha, -16 = una fila arriba).
+/ =====================================================================
+
+Mover, Load Posicion
+Add Direccion
+Store Posicion
+
+
+/ =====================================================================
+/  9. IDENTIFICAR QUE HAY EN LA CELDA NUEVA
+/  Se lee el color de la celda con LoadI Posicion y se compara:
+/     negro -> pared   -> Colision
+/     rojo  -> comida  -> Comer
+/     verde -> cuerpo  -> Colision (salvo que sea la cola, ver 9.4)
+/     otro (blanco)    -> Normal
+/ =====================================================================
+
+/ ---------- 9.1 ES PARED? ----------
+LoadI Posicion
+Subt Negro
+Skipcond 400
+Jump RevisarComida
+Jump Colision
+
+/ ---------- 9.2 ES COMIDA? ----------
+RevisarComida, LoadI Posicion
+Subt Rojo
+Skipcond 400
+Jump RevisarCuerpo
+Jump Comer
+
+/ ---------- 9.3 ES CUERPO? ----------
+RevisarCuerpo, LoadI Posicion
+Subt Verde
+Skipcond 400
+Jump Normal             / no es verde: celda libre, movimiento normal
+
+/ ---------- 9.4 ES LA COLA? ----------
+/ Si no se come, en este mismo movimiento la cola se va a borrar.
+/ Por eso entrar en la celda de la cola SI es valido.
+/ La cola es el primer elemento del arreglo: Cuerpo[0].
+LoadI Cuerpo            / AC <- posicion de la cola
+Store Cola
+Load Posicion
+Subt Cola               / la cabeza va a la cola?
+Skipcond 400
+Jump Colision           / no: choco con su cuerpo
+Jump Normal             / si: es valido, la cola se mueve
+
+
+/ =====================================================================
+/  10. MOVIMIENTO NORMAL (sin comer)
+/  La longitud se mantiene: se borra la cola, se corre el arreglo una
+/  posicion hacia adelante y la nueva cabeza se agrega al final.
+/
+/  El arreglo Cuerpo esta en la memoria 0800 en adelante:
+/     Cuerpo[0]            = cola (segmento mas viejo)
+/     Cuerpo[Longitud - 1] = cabeza (segmento mas nuevo)
+/  Cada elemento guarda la direccion del display de ese segmento.
+/ =====================================================================
+
+Normal, LoadI Cuerpo    / Cola <- Cuerpo[0]
+Store Cola
+
+/ ---------- 10.1 BORRAR LA COLA ----------
+Load Blanco
+StoreI Cola             / la celda de la cola vuelve a blanco
+
+/ ---------- 10.2 PREPARAR LOS PUNTEROS ----------
+Load Cuerpo             / Escritura apunta a Cuerpo[0]
+Store Escritura
+
+Load Cuerpo             / Lectura apunta a Cuerpo[1]
+Add UNO
+Store Lectura
+
+Load Longitud           / se copian Longitud - 1 elementos
+Subt UNO
+Store Contador
+
+/ ---------- 10.3 DESPLAZAR EL ARREGLO ----------
+/ Cuerpo[i] = Cuerpo[i + 1] para cada segmento, asi el que era el
+/ segundo pasa a ser la nueva cola.
+Desplazar, Load Contador
+Skipcond 400            / si Contador = 0 ya se copio todo
+Jump Copiar
+Jump NuevaCabeza
+
+Copiar, LoadI Lectura   / M[Escritura] <- M[Lectura]
+StoreI Escritura
+
+Load Lectura            / Lectura = Lectura + 1
+Add UNO
+Store Lectura
+
+Load Escritura          / Escritura = Escritura + 1
+Add UNO
+Store Escritura
+
+Load Contador           / Contador = Contador - 1
+Subt UNO
+Store Contador
+
+Jump Desplazar
+
+
+/ =====================================================================
+/  11. COMER Y CRECER
+/  La serpiente crece 1 celda: se suma 1 a Longitud y la cola NO se
+/  borra ni se mueve. Se suma 1 al puntaje, se muestra, y se pone una
+/  comida nueva en una celda libre.
+/ =====================================================================
+
+Comer, Load Longitud    / Longitud = Longitud + 1
+Add UNO
+Store Longitud
+
+/ ---------- 11.1 AUMENTAR Y MOSTRAR EL PUNTAJE ----------
+Load Score              / Score = Score + 1
+Add UNO
+Store Score
+Output                  / mostrar el nuevo puntaje
+
+/ ---------- 11.2 PINTAR LA CABEZA ANTES DE LA COMIDA NUEVA ----------
+/ Asi la celda de la cabeza ya esta verde y la comida no puede
+/ caer encima de ella.
+Load Verde
+StoreI Posicion
+
+/ ---------- 11.3 GENERAR LA COMIDA NUEVA ----------
+JnS NuevaComida
+
+Jump NuevaCabeza
+
+
+/ =====================================================================
+/  12. AGREGAR LA NUEVA CABEZA
+/  Se guarda Posicion al final del arreglo (Cuerpo[Longitud - 1]) y se
+/  pinta de verde. Esta parte la usan tanto Normal como Comer.
+/ =====================================================================
+
+NuevaCabeza, Load Cuerpo
+Add Longitud
+Subt UNO
+Store Escritura         / Escritura = 0800 + Longitud - 1
+
+Load Posicion
+StoreI Escritura        / Cuerpo[Longitud - 1] <- Posicion
+
+Load Verde
+StoreI Posicion         / pintar la cabeza
+
+Jump Verificar
+
+
+/ =====================================================================
+/  13. COLISION
+/  Llega aqui si la cabeza entra en una pared o en su cuerpo.
+/  Se guarda el codigo 9999 (choque) y se marca el juego como
+/  terminado (END = 0).
+/ =====================================================================
+
+Colision, Load CodigoChoque
+Store CodigoFin         / el fin de la partida sera por choque
+
+Load Negro              / Negro vale 0
+Store END               / END = 0 -> juego terminado
+
+
+/ =====================================================================
+/  14. VERIFICAR FIN DEL JUEGO
+/  Si END sigue en 1 se juega otro turno. Si END = 0 (por choque o
+/  porque el tablero se lleno) se imprime el codigo de fin y el
+/  puntaje final, y el programa se detiene.
+/ =====================================================================
+
+Verificar, Load END
+Skipcond 400            / END = 0 ?
+Jump Loop               / no: siguiente turno
+
+/ ---------- END = 0 -> juego terminado ----------
+Load CodigoFin          / 9999 = choque, 8888 = tablero completo
+Output
+Load Score              / puntaje final
+Output
+Halt
+
+
+/ =====================================================================
+/  15. GENERADOR PSEUDOALEATORIO (subrutina)
+/  MARIE no tiene numeros aleatorios. Usamos Azar (0 a 255), que suma
+/  PasoAzar (37) cada vez que se llama. Si pasa de 255 se le resta 256,
+/  asi siempre corresponde a una de las 256 celdas del display.
+/  Como 37 es impar, Azar pasa por los 256 valores antes de repetirse.
+/ =====================================================================
+
+AvanzarAzar, HEX 0000   / aqui JnS guarda la direccion de regreso
+
+Load Azar               / Azar = Azar + 37
+Add PasoAzar
+Store Azar
+
+Subt TotalCeldas        / AC = Azar - 256
+Skipcond 000            / si es negativo, Azar ya estaba bien
+Store Azar              / si no, Azar = Azar - 256
+
+JumpI AvanzarAzar       / regresar
+
+
+/ =====================================================================
+/  16. GENERAR NUEVA COMIDA (subrutina)
+/  Se prueba la celda 0F00 + Azar. Solo sirve si esta blanca (libre):
+/  si es pared (negro) o serpiente (verde) se avanza Azar y se prueba
+/  otra. Se prueban como maximo 256 celdas (todas). Si ninguna esta
+/  libre, la serpiente lleno el tablero y el jugador gano.
+/ =====================================================================
+
+NuevaComida, HEX 0000   / aqui JnS guarda la direccion de regreso
+
+Load TotalCeldas        / Intentos = 256
+Store Intentos
+
+/ ---------- 16.1 GENERAR UNA CELDA CANDIDATA ----------
+ProbarCelda, JnS AvanzarAzar
+
+Load PrimerPixel        / ComidaDir = 0F00 + Azar
+Add Azar
+Store ComidaDir
+
+/ ---------- 16.2 LA CELDA ESTA LIBRE (BLANCA)? ----------
+LoadI ComidaDir
+Subt Blanco
+Skipcond 400
+Jump CeldaOcupada
+
+/ ---------- 16.3 SI ESTA LIBRE, PINTAR LA COMIDA ----------
+Load Rojo
+StoreI ComidaDir
+
+JumpI NuevaComida       / regresar
+
+/ ---------- 16.4 SI ESTA OCUPADA, PROBAR OTRA ----------
+CeldaOcupada, Load Intentos
+Subt UNO
+Store Intentos
+Skipcond 400            / si Intentos llego a 0 ya se probaron todas
+Jump ProbarCelda
+
+/ ---------- 16.5 NO QUEDAN CELDAS LIBRES: TABLERO COMPLETO ----------
+Load CodigoLleno
+Store CodigoFin         / el fin de la partida sera por tablero lleno
+
+Load Negro              / END = 0 -> juego terminado
+Store END
+
+JumpI NuevaComida       / regresar
+
+
+/ =====================================================================
+/  17. VARIABLES DEL JUEGO
+/ =====================================================================
+
+END,       DEC 1        / estado: 1 = jugando, 0 = terminado
+Score,     DEC 0        / puntaje
+Posicion,  HEX 0F77     / celda de la cabeza (direccion del display)
+Direccion, DEC 0        / cambio por paso: -16, +16, -1, +1 (0 = sin moverse aun)
+Tecla,     DEC 0        / codigo ASCII de la ultima tecla
+Longitud,  DEC 1        / numero de segmentos de la serpiente
+CodigoFin, DEC 0        / que codigo se imprime al terminar (9999 u 8888)
+
+
+/ =====================================================================
+/  18. ARREGLO DE LA SERPIENTE
+/  Cuerpo es la direccion donde empieza el arreglo de segmentos (0800).
+/  Cuerpo[0] = cola ... Cuerpo[Longitud - 1] = cabeza.
+/ =====================================================================
+
+Cuerpo,    HEX 0800     / inicio del arreglo de segmentos
+Cola,      HEX 0000     / posicion de la cola (auxiliar)
+Lectura,   HEX 0000     / puntero de lectura al desplazar
+Escritura, HEX 0000     / puntero de escritura al desplazar
+Contador,  DEC 0        / cuantos segmentos faltan por copiar
+
+
+/ =====================================================================
+/  19. GENERACION DE COMIDA
+/ =====================================================================
+
+Azar,        DEC 0      / numero pseudoaleatorio (0 a 255)
+PasoAzar,    DEC 37     / cuanto avanza Azar cada vez (impar)
+TotalCeldas, DEC 256    / celdas del display (16 x 16)
+PrimerPixel, HEX 0F00   / primera celda del display
+ComidaDir,   HEX 0000   / celda donde esta la comida
+Intentos,    DEC 0      / celdas que faltan por probar
+
+
+/ =====================================================================
+/  20. COLORES (RGB 5-5-5)
+/ =====================================================================
+
+Negro,  HEX 0000        / pared
+Blanco, HEX 7FFF        / fondo (celda libre)
+Rojo,   HEX 7C00        / comida
+Verde,  HEX 03E0        / serpiente
+
+
+/ =====================================================================
+/  21. CONTROLES (codigos ASCII en modo Unicode)
+/ =====================================================================
+
+W, DEC 119              / 'w' -> arriba
+A, DEC 97               / 'a' -> izquierda
+S, DEC 115              / 's' -> abajo
+D, DEC 100              / 'd' -> derecha
+
+
+/ =====================================================================
+/  22. DESPLAZAMIENTOS Y CONSTANTES
+/ =====================================================================
+
+Menos16, DEC -16        / una fila arriba
+Menos1,  DEC -1         / una columna a la izquierda
+Mas16,   DEC 16         / una fila abajo
+UNO,     DEC 1          / una columna a la derecha (y el numero 1)
+
+CodigoChoque, DEC 9999  / se imprime si choca con pared o cuerpo
+CodigoLleno,  DEC 8888  / se imprime si se llena el tablero

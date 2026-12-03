@@ -1,0 +1,4 @@
+# Prueba 5: giro de 180 grados rechazado (largo 4)
+wwwwwaa ssdddddddd ssssssssss aaaaaaaaa
+# viene moviendose a la izquierda: d (derecha) se rechaza y no avanza
+d

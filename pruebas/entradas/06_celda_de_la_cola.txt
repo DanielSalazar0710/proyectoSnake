@@ -1,0 +1,5 @@
+# Prueba 6: entrar en la celda que libera la cola
+wwwwwaa ssdddddddd ssssssssss aaaaaaaaa
+# con largo 4 da vueltas en un cuadrado de 2x2:
+# en cada paso la cabeza entra donde estaba la cola y NO choca
+w d s a w d

@@ -3,15 +3,20 @@
 Simulador sencillo de MARIE para probar los programas .mas sin abrir el navegador.
 
 Uso:
-    python3 scripts/simulador_marie.py src/snake.mas D D D D D D
+    python3 scripts/simulador_marie.py src/snake.mas w w a a
     python3 scripts/simulador_marie.py src/snake.mas --archivo pruebas/entradas/02_comer_punto.txt
 
-Cada entrada puede ser un numero (como el Input en modo DECIMAL) o una
-sola letra (como el Input en modo UNICODE: se usa su codigo ASCII, W = 87).
+    python3 scripts/simulador_marie.py src/snake.mas --archivo pruebas/entradas/07_choque_cuerpo.txt --png fin.png
+
+Cada entrada puede ser un numero (como el Input en modo DECIMAL) o letras
+(como el Input en modo UNICODE: cada letra es un INPUT con su codigo ASCII,
+w = 119). "wwaa" equivale a w w a a, igual que en MARIE.js.
 
 Ensambla el programa (dos pasadas, como MARIE.js), lo ejecuta con las entradas
 dadas y muestra las salidas (OUTPUT) y el display 16x16 en texto:
-    .  fondo      S  serpiente      o  comida      #  otro color
+    .  celda libre (blanco)   #  pared (negro)   S  serpiente   o  comida   ?  otro color
+Con --png tambien guarda una imagen del display (necesita la libreria Pillow).
+Asi se hicieron las figuras de pruebas/figuras/.
 
 Este script es solo una herramienta de apoyo para probar: toda la logica
 del juego esta en el programa MARIE.
@@ -25,7 +30,7 @@ OPCODES = {
 }
 SIN_OPERANDO = {"input", "output", "halt", "clear"}
 
-FONDO, SERPIENTE, COMIDA = 0x0000, 0x03E0, 0x7C00
+FONDO, PARED, SERPIENTE, COMIDA = 0x7FFF, 0x0000, 0x03E0, 0x7C00
 
 
 def limpiar(linea):
@@ -66,9 +71,10 @@ def ensamblar(texto):
             elif op == "skipcond":
                 operando = int(arg, 16)
             else:
-                if arg not in simbolos:
-                    raise SystemExit(f"Linea {num}: etiqueta desconocida {arg}")
-                operando = simbolos[arg]
+                if arg in simbolos:
+                    operando = simbolos[arg]
+                else:
+                    operando = int(arg, 16) & 0xFFF
             mem[dir_] = (OPCODES[op] << 12) | operando
         else:
             raise SystemExit(f"Linea {num}: instruccion desconocida {partes[0]}")
@@ -81,6 +87,14 @@ def con_signo(v):
     return v - 0x10000 if v & 0x8000 else v
 
 
+def separar(tokens):
+    # "wwaa" -> w, w, a, a (como el modo UNICODE de MARIE.js); los numeros quedan igual
+    salida = []
+    for t in tokens:
+        salida += [t] if t.lstrip("-").isdigit() else list(t)
+    return salida
+
+
 def valor_entrada(texto):
     # una letra sola se toma como en el modo UNICODE de MARIE.js (codigo ASCII)
     if len(texto) == 1 and not texto.isdigit():
@@ -88,8 +102,9 @@ def valor_entrada(texto):
     return int(texto)
 
 
-def ejecutar(mem, entradas, max_pasos=2_000_000):
-    ac, pc, salidas = 0, 0, []
+def ejecutar(mem, entradas, pc=0, max_pasos=2_000_000):
+    # pc permite continuar un programa que se quedo esperando un INPUT
+    ac, salidas = 0, []
     entradas = list(entradas)
     for _ in range(max_pasos):
         ir = mem[pc]
@@ -102,6 +117,7 @@ def ejecutar(mem, entradas, max_pasos=2_000_000):
         elif op == 0x4: ac = (ac - mem[x]) & 0xFFFF
         elif op == 0x5:
             if not entradas:
+                ejecutar.pc_input = (pc - 1) & 0xFFF   # donde quedo el INPUT
                 return salidas, "esperando INPUT (se acabaron las entradas)"
             ac = valor_entrada(entradas.pop(0)) & 0xFFFF
         elif op == 0x6: salidas.append(con_signo(ac))
@@ -122,17 +138,36 @@ def ejecutar(mem, entradas, max_pasos=2_000_000):
 
 
 def display(mem):
-    simb = {FONDO: ".", SERPIENTE: "S", COMIDA: "o"}
+    simb = {FONDO: ".", PARED: "#", SERPIENTE: "S", COMIDA: "o"}
     filas = []
     for f in range(16):
-        filas.append(" ".join(simb.get(mem[0xF00 + 16 * f + c], "#") for c in range(16)))
+        filas.append(" ".join(simb.get(mem[0xF00 + 16 * f + c], "?") for c in range(16)))
     return "\n".join(filas)
+
+
+def guardar_png(mem, ruta, celda=24):
+    # dibuja el display como imagen: cada palabra es un color RGB 5-5-5
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (16 * celda + 1, 16 * celda + 1), (170, 170, 170))
+    d = ImageDraw.Draw(img)
+    for f in range(16):
+        for c in range(16):
+            v = mem[0xF00 + 16 * f + c]
+            color = (((v >> 10) & 31) * 255 // 31, ((v >> 5) & 31) * 255 // 31, (v & 31) * 255 // 31)
+            d.rectangle([c * celda, f * celda, (c + 1) * celda, (f + 1) * celda],
+                        fill=color, outline=(170, 170, 170))
+    img.save(ruta)
 
 
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     ruta, resto = sys.argv[1], sys.argv[2:]
+    png = None
+    if "--png" in resto:
+        i = resto.index("--png")
+        png = resto[i + 1]
+        resto = resto[:i] + resto[i + 2:]
     if resto[:1] == ["--archivo"]:
         with open(resto[1]) as f:
             entradas = []
@@ -140,6 +175,7 @@ def main():
                 entradas += linea.split("#", 1)[0].split()
     else:
         entradas = resto
+    entradas = separar(entradas)
     with open(ruta) as f:
         mem, n = ensamblar(f.read())
     salidas, fin = ejecutar(mem, entradas)
@@ -148,6 +184,9 @@ def main():
     print(f"Salidas (OUTPUT): {salidas}")
     print(f"Termino por: {fin}")
     print(display(mem))
+    if png:
+        guardar_png(mem, png)
+        print(f"Imagen guardada en {png}")
 
 
 if __name__ == "__main__":

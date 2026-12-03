@@ -1,0 +1,4 @@
+# Prueba 3: comer tres puntos (cada linea llega a una comida)
+wwwww aa
+ss dddddddd
+ssssssssss aaaaaaaaa

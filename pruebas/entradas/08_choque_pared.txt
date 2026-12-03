@@ -1,0 +1,4 @@
+# Prueba 8: choque con la pared de arriba
+# desde la fila 7: 6 pasos llegan a la fila 1, el 7.o entra en la pared
+x W
+wwwwwww

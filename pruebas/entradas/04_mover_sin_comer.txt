@@ -1,0 +1,5 @@
+# Prueba 4: moverse sin comer mantiene el largo
+# primero se comen tres puntos (largo 4)
+wwwwwaa ssdddddddd ssssssssss aaaaaaaaa
+# un paso hacia arriba: la cola avanza y el largo sigue en 4
+w

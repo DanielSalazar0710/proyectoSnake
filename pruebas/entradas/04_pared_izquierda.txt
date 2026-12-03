@@ -1,3 +1,0 @@
-# Prueba 4: choque con la pared izquierda
-# de la columna 4 a la 0 son 4 pasos, el paso 5 choca
-A A A A A

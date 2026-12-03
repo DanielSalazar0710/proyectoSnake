@@ -1,5 +1,5 @@
-# Prueba 1: teclas invalidas y las cuatro direcciones
-# X, 7 y q se rechazan (la serpiente no se mueve)
-X 7 q
-# arriba, izquierda, abajo, derecha (mayusculas y minusculas)
-W a s D
+# Prueba 1: teclas invalidas y movimiento en las 4 direcciones
+# x, 7 y W (mayuscula) se ignoran: la serpiente no se mueve
+x 7 W
+# arriba, izquierda, abajo, derecha: vuelve a la celda inicial (7, 7)
+w a s d

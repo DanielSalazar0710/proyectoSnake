@@ -1,3 +1,0 @@
-# Prueba 3: choque con la pared derecha
-# de la columna 4 a la 15 son 11 pasos, el paso 12 choca
-d d d d d d d d d d d d
