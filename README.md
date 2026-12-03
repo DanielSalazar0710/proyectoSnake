@@ -57,6 +57,7 @@ El borde del display es pared, así que la serpiente se mueve en las 14 × 14 ce
 ```
 src/snake.mas                      programa del juego (lo que se carga en MARIE.js)
 docs/proyectoSnake.pdf             short paper (formato IEEE)
+docs/poster.pdf                    póster del proyecto
 docs/EXPLICACION_CODIGO.md         explicación del código, sección por sección
 docs/HISTORIAL_Y_DECISIONES.md     versiones del proyecto y decisiones tomadas
 pruebas/PRUEBAS.md                 pruebas realizadas, con entradas, salidas e imágenes
