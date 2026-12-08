@@ -629,7 +629,7 @@ Add UNO
 Jump GuardarPuntaje
 
 PuntajeAmarillo, Load Score
-Add CINCO
+Add TRES
 
 GuardarPuntaje, Store Score
 Output
@@ -858,7 +858,6 @@ UNO,     DEC 1          / una columna a la derecha (y el numero 1)
 CodigoChoque, DEC 9999  / se imprime si choca con pared o cuerpo
 CodigoLleno,  DEC 8888  / se imprime si se llena el tablero
 
-TRES, DEC 4
+TRES, DEC 3
 ContadorComida, DEC 0
 Cero, DEC 0
-CINCO, DEC 5
